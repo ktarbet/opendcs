@@ -351,13 +351,18 @@ jobs:
       - name: integration tests (${{ matrix.engine.name }})
         env:
           ORACLE_DIAGNOSTICS: ${{ matrix.engine.oracle }}
+          ORACLE_RETRY_ENABLED: ${{ github.repository == 'ktarbet/opendcs' && matrix.engine.task == 'testOpenDCSOracle' }}
         run: |
           if [[ "$ORACLE_DIAGNOSTICS" == 'true' ]]; then
             bash .github/scripts/monitor-oracle.sh "$RUNNER_TEMP/oracle-diagnostics" &
             monitor_pid=$!
             trap 'kill "$monitor_pid" 2>/dev/null || true; wait "$monitor_pid" 2>/dev/null || true' EXIT
           fi
-          ./gradlew :testing:opendcs-tests:${{ matrix.engine.task }} --info
+          retry_args=()
+          if [[ "$ORACLE_RETRY_ENABLED" == true ]]; then
+            retry_args+=(-Popendcs.test.oracle.retry12516=10)
+          fi
+          ./gradlew :testing:opendcs-tests:${{ matrix.engine.task }} --info "${retry_args[@]}"
       - name: Upload Oracle diagnostics
         if: ${{ !cancelled() && matrix.engine.oracle }}
         uses: actions/upload-artifact@v7.0.2
